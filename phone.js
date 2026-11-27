@@ -398,7 +398,7 @@
         { label: 'Messages', icon: 'messages', action: () => open(messagesMenu) },
         { label: 'Photos', icon: 'photos', action: () => visit('My photos', 'film.html') },
         { label: 'Documents', icon: 'documents', action: () => open(documentsMenu) },
-        { label: 'Music', icon: 'music', action: () => visit('My music', 'music.html') },
+        { label: 'Music', icon: 'music', action: openMusic },
         { label: 'Travels', icon: 'travels', action: () => open(travelsMenu) },
         { label: 'Games', icon: 'games', action: () => open(gamesMenu) },
         { label: 'Clock', icon: 'clock', action: () => open(clockScreen) },
@@ -469,6 +469,118 @@
                 p.lat.toFixed(2) + ', ' + p.lon.toFixed(2)))
         })),
         { empty: 'No places yet' });
+
+    //////////////////////////
+    // Music                //
+    //////////////////////////
+    // A simple player for the same songs as the desktop's Media Player
+    // (music_data.js): pick a song from the list and it plays, going on to
+    // the next one when it ends. C goes back without stopping the music.
+    // With more than one playlist there's a list of playlists first.
+    const PLAYLISTS = (typeof MUSIC !== 'undefined' ? MUSIC.playlists : [])
+        .map(p => ({ name: p.name, songs: p.songs.filter(song => song.file) }))
+        .filter(p => p.songs.length);
+    const player = new Audio();
+    player.preload = 'none';
+    let nowPlaying = null;   // { list, index }
+    let playError = false;
+
+    // Phones only let a page start sound straight from a tap, and key presses
+    // here land a moment late (data-lag). So the first tap in the music
+    // screens plays a blip of silence right away, which lets this player
+    // start songs later on its own.
+    const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    let unlocked = false;
+    function unlockAudio() {
+        if (unlocked) return;
+        unlocked = true;
+        player.src = SILENCE;
+        const p = player.play();
+        if (p) p.then(() => { if (player.src === SILENCE) player.pause(); }).catch(() => {});
+    }
+
+    const songTime = secs => Math.floor(secs / 60) + ':' + pad(Math.floor(secs % 60));
+    const isPlaying = (list, i) => nowPlaying && nowPlaying.list === list && nowPlaying.index === i;
+
+    function playSong(list, index) {
+        nowPlaying = { list, index };
+        playError = false;
+        player.src = list.songs[index].file;
+        player.play().catch(() => {});
+        if (cur && cur.music) render();
+    }
+    function skip(dir) {
+        if (!nowPlaying) return;
+        const n = nowPlaying.list.songs.length;
+        playSong(nowPlaying.list, (nowPlaying.index + dir + n) % n);
+    }
+
+    player.addEventListener('ended', () => skip(1));
+    player.addEventListener('error', () => {
+        if (!nowPlaying || player.src === SILENCE) return;
+        playError = true;
+        if (cur === nowScreen) render();
+    });
+    let shownSecond = -1;
+    ['play', 'pause', 'timeupdate', 'loadedmetadata'].forEach(type => player.addEventListener(type, () => {
+        const second = Math.floor(player.currentTime);
+        if (type === 'timeupdate' && second === shownSecond) return;
+        shownSecond = second;
+        if (cur === nowScreen) render();
+    }));
+
+    const nowScreen = {
+        music: true,
+        html() {
+            const list = nowPlaying.list, song = list.songs[nowPlaying.index];
+            const total = player.duration || song.duration || 0;
+            const state = playError ? 'Can\'t play' : player.paused ? 'Paused' : '';
+            return '<div class="row list-title">' + (nowPlaying.index + 1) + '/' + list.songs.length + '</div>' +
+                '<div style="height:32px;overflow:hidden">' + esc(song.title) + '</div>' +
+                '<div class="row">' + esc(song.artist || '') + '</div>' +
+                '<div class="row center" style="margin-top:6px">' + songTime(player.currentTime || 0) + ' / ' + songTime(total) + '</div>' +
+                '<div class="row center">' + state + '</div>' +
+                '<div class="row center">Up/Down: skip</div>' +
+                '<div class="softkey">' + (player.paused ? 'Play' : 'Pause') + '</div>';
+        },
+        key(k) {
+            if (k === 'select') {
+                if (player.paused) { playError = false; player.play().catch(() => {}); }
+                else player.pause();
+            } else if (k === 'up') {
+                if (player.currentTime > 3) player.currentTime = 0; // restart first, like the desktop player
+                else skip(-1);
+            } else if (k === 'down') skip(1);
+            else return k !== 'c';
+            render();
+            return true;
+        }
+    };
+
+    const songLists = new Map();
+    function songList(list) {
+        if (!songLists.has(list)) {
+            const screen = listScreen(list.name, () => list.songs.map((song, i) => ({
+                label: (isPlaying(list, i) ? '> ' : '') + song.title,
+                action: () => {
+                    if (!isPlaying(list, i)) playSong(list, i);
+                    open(nowScreen);
+                }
+            })), { softkey: 'Play' });
+            screen.music = true;
+            songLists.set(list, screen);
+        }
+        return songLists.get(list);
+    }
+    const playlistMenu = listScreen('Music', PLAYLISTS.map(list => ({
+        label: list.name, action: () => open(songList(list))
+    })));
+    playlistMenu.music = true;
+
+    function openMusic() {
+        if (!PLAYLISTS.length) notice(['No music', 'yet']);
+        else open(PLAYLISTS.length > 1 ? playlistMenu : songList(PLAYLISTS[0]));
+    }
 
     //////////////////////////
     // Clock                //
@@ -854,7 +966,7 @@
         html: () =>
             '<div class="row center">Heads up!</div>' +
             '<div class="para center" style="margin-top:8px">Most of this site only works on a computer. ' +
-            'Photos, music and the rest open the computer pages.</div>' +
+            'Photos and the rest open the computer pages.</div>' +
             '<div class="softkey">OK</div>',
         key(k) {
             if (!k.endsWith(':hold')) replace(idleScreen);
@@ -876,6 +988,7 @@
         btn.addEventListener('pointerdown', e => {
             e.preventDefault();
             btn.classList.add('down');
+            if (cur && cur.music) unlockAudio();
             if (LAG_MS) setTimeout(() => press(k), LAG_MS * (0.6 + Math.random() * 0.8));
             else press(k);
             clearTimeout(holdTimer);
