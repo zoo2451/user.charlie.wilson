@@ -1,0 +1,210 @@
+/* Phone version (phone.html): a photo of a Nokia 3310 with see-through
+   buttons over its keys and a flat screen pasted over its LCD. Deliberately
+   cheap. phone.js draws the screens and scales the phone to fit. */
+
+@font-face {
+  font-family: 'Pixeled';
+  src: url('fonts/Pixeled.ttf') format('truetype');
+  font-weight: normal;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  font-family: Tahoma, Verdana, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Hidden text box used only so the phone's own keyboard can type */
+.native-input {
+  position: fixed;
+  top: 0; left: 0;
+  width: 1px; height: 1px;
+  opacity: 0;
+  font-size: 16px; /* stops iOS zooming in */
+  border: 0; padding: 0;
+}
+
+/* ---------- Screen contents (built by phone.js) ---------- */
+.row { height: 16px; overflow: hidden; text-overflow: clip; }
+.center { text-align: center; }
+.right { text-align: right; }
+.inv { background: var(--ink); color: var(--lcd-on); text-shadow: none; padding: 0 3px; margin: 0 -3px; }
+.lcd:not(.lit) .inv { color: var(--lcd-off); }
+
+.softkey {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  text-align: center;
+}
+
+/* Idle screen */
+.idle-top { display: flex; justify-content: space-between; }
+.bars { position: absolute; top: 22px; display: flex; flex-direction: column-reverse; gap: 3px; }
+.bars.left { left: 0; align-items: flex-start; }
+.bars.right { right: 0; align-items: flex-end; }
+.bars i { display: block; height: 5px; background: var(--ink); box-shadow: 1px 1px 0 var(--ink-soft); }
+.bars .tag { font-style: normal; font-size: 8px; line-height: 10px; height: auto; background: none; box-shadow: none; }
+.operator {
+  position: absolute; left: 22px; right: 22px; top: 56px;
+  text-align: center;
+  font-size: 10px; line-height: 20px;
+}
+.idle-date { position: absolute; left: 22px; right: 22px; top: 82px; text-align: center; }
+
+/* Menu page with a big icon */
+.menu-head { display: flex; justify-content: space-between; padding-right: 12px; }
+.menu-icon { display: block; margin: 14px auto 0; image-rendering: pixelated; width: 96px; height: 72px; }
+.scrollbar {
+  position: absolute; right: 0; top: 0; bottom: 20px;
+  width: 6px;
+  border-left: 2px dotted var(--ink);
+  margin-left: 2px;
+}
+.scrollbar b {
+  position: absolute; right: 0;
+  width: 6px; height: 12px;
+  background: var(--ink);
+}
+
+/* Lists */
+.list-title { overflow: hidden; }
+.list { padding-right: 12px; }
+
+/* Text entry */
+.entry-head { display: flex; justify-content: space-between; }
+.entry-text {
+  white-space: pre-wrap;
+  word-break: break-all;
+  height: 128px;
+  overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-start;
+}
+.cursor { display: inline-block; width: 2px; height: 12px; margin-bottom: -2px; background: var(--ink); animation: blink 1s steps(1) infinite; }
+.pending { text-decoration: underline; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Snake */
+.game-canvas { display: block; image-rendering: pixelated; width: 228px; height: 144px; margin-top: 2px; }
+
+/* Clock */
+.big-time { font-size: 24px; line-height: 48px; text-align: center; margin-top: 28px; }
+
+/* Wrapping text pages */
+.para { white-space: normal; line-height: 16px; }
+
+/* Connecting animation */
+.globe-dots span { animation: blink 0.9s steps(1) infinite; }
+.globe-dots span:nth-child(2) { animation-delay: 0.3s; }
+.globe-dots span:nth-child(3) { animation-delay: 0.6s; }
+
+/* Boot */
+.boot-word {
+  position: absolute; left: 0; right: 0; top: 60px;
+  text-align: center; font-size: 14px; line-height: 28px;
+  animation: rise 1.4s ease-out both;
+}
+@keyframes rise { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+
+
+.stage { padding-bottom: 40px; }
+
+.photo-phone {
+  position: relative;
+  flex: none;
+  width: 540px;
+  height: 1350px;
+  overflow: hidden;
+  transform-origin: center center;
+  /* colours sampled from the photo's own LCD */
+  --lcd-off: rgb(86, 97, 81);
+  --lcd-on: rgb(128, 156, 98);
+  --ink: #16150f;
+  --ink-soft: transparent;
+}
+
+.photo {
+  position: absolute;
+  left: -215px;
+  top: -70px;
+  width: 960px;
+  height: 1440px;
+  pointer-events: none;
+}
+
+/* Flat screen pasted over the photo's LCD. No glow, no fade. */
+.photo-phone .lcd {
+  position: absolute;
+  overflow: hidden;
+  color: var(--ink);
+  border-radius: 2px 2px 22px 22px;
+  box-shadow: none;
+  transition: none;
+  background: var(--lcd-off);
+}
+.photo-phone .lcd.lit { background: var(--lcd-on); }
+.photo-phone .lcd-screen {
+  position: absolute;
+  font-family: 'Pixeled', monospace;
+  font-size: 8px;
+  line-height: 16px;
+  white-space: nowrap;
+  left: 14px;
+  top: 12px;
+  width: 228px;
+  height: 170px;
+  transform: scale(1.43);
+  transform-origin: 0 0;
+  text-shadow: none;
+}
+
+/* Invisible buttons over the photo's keys */
+.photo-phone .key {
+  position: absolute;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 45%;
+  transition: none;
+  filter: none;
+  transform: none;
+  color: transparent;
+}
+.photo-phone .key.down {
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: none;
+  filter: none;
+  transform: translate(1px, 2px);
+}
+
+/* Notes under the phone: the computer-only disclaimer and the photo credit */
+.page-notes {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(4px + env(safe-area-inset-bottom));
+  text-align: center;
+  font: 10px/15px Verdana, sans-serif;
+  color: #999;
+}
+.disclaimer { color: #555; font-size: 11px; }
+.credit { color: #999; text-decoration: none; }

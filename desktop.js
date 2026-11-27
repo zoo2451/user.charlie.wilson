@@ -430,6 +430,7 @@
 
     function bringToFront(win) {
         win.style.zIndex = ++topZ;
+        renderTasks();
     }
 
     // Each window opened for the first time lands a little down and to the
@@ -489,12 +490,22 @@
     }
 
     // Drag a window by its title bar; clicking anywhere on it brings it forward
-    function makeMovable(win, titleBar, closeBtn) {
+    // titleBar can be one element or a list of them (the music player is
+    // dragged by its silver bar or its playlist header). Pass resizable=false
+    // for windows with a fixed shape.
+    function makeMovable(win, titleBar, closeBtn, resizable = true) {
         if (!win || !titleBar) return;
         win.addEventListener('pointerdown', () => bringToFront(win));
+        const bars = Array.isArray(titleBar) ? titleBar : [titleBar];
+        bars.forEach(bar => moveBy(win, bar, closeBtn));
+        if (resizable) makeResizable(win);
+    }
+
+    function moveBy(win, titleBar, closeBtn) {
         let move = null;
         titleBar.addEventListener('pointerdown', event => {
             if (event.button !== 0 || event.target === closeBtn) return;
+            if (event.target.closest('button, select, input, [role="slider"]')) return;
             move = {
                 offsetX: event.clientX - win.offsetLeft,
                 offsetY: event.clientY - win.offsetTop
@@ -511,7 +522,6 @@
         const stopMove = () => { move = null; setDragging(false); };
         titleBar.addEventListener('pointerup', stopMove);
         titleBar.addEventListener('pointercancel', stopMove);
-        makeResizable(win);
     }
 
     // Resize a window by dragging any edge or corner, like XP.
@@ -593,6 +603,26 @@
     }
     if (documentsClose) documentsClose.addEventListener('click', () => { documentsWindow.hidden = true; });
 
+    // My music: the Windows Media Player window (music_script.js builds it).
+    // Its own buttons ask to hide it: minimize keeps the song playing, close
+    // stops it first.
+    const musicIcon = iconById['my-music'];
+    const musicWindow = document.getElementById('music-window');
+    if (musicWindow && musicWindow.querySelector('.wmp-drag')) {
+        makeMovable(musicWindow, Array.from(musicWindow.querySelectorAll('.wmp-drag')), null, false);
+        musicWindow.addEventListener('wmp-hide', event => {
+            // Minimized keeps its taskbar button (and the music playing)
+            if (event.detail && event.detail.minimize) musicWindow.dataset.minimized = '1';
+            musicWindow.hidden = true;
+        });
+        if (musicIcon) {
+            musicIcon.addEventListener('click', event => {
+                event.preventDefault();
+                openWindow(musicWindow, musicIcon);
+            });
+        }
+    }
+
     ////////////////////////////////////////
     // App windows (pages in a window)    //
     ////////////////////////////////////////
@@ -601,7 +631,7 @@
     // and hides the page's own title bar and taskbar.
     const APPS = {
         photos:  { url: 'film.html',       title: 'My photos - Charlie',      icon: 'images/folder_camera.png', width: 860, height: 600 },
-        sudoku:  { url: 'chromegame.html', title: 'Sudoku',                   icon: 'images/sudoku.png',   width: 860, height: 640 },
+        sudoku:  { url: 'chromegame.html', title: 'Sudoku',                   icon: 'images/sudoku_xp.png',   width: 860, height: 640 },
         travels: { url: 'travels.html',    title: 'My travels - Charlie',     icon: 'images/internet.png',      width: 900, height: 680 },
         library: { url: 'library.html',    title: 'My Library - Charlie',     icon: 'images/winrar3.png',       width: 860, height: 600 },
         study:   { url: 'cs.html',         title: "Charlie's Study the game", icon: 'images/cs_icon.png',       width: 900, height: 660 },
@@ -711,7 +741,7 @@
             .filter(win => !win.hidden);
         if (!open.length) return;
         const front = open.reduce((a, b) => (Number(b.style.zIndex) > Number(a.style.zIndex) ? b : a));
-        const close = front.querySelector('.xp-close-btn');
+        const close = front.querySelector('.xp-close-btn, [data-close]');
         if (close) close.click();
     }
     document.addEventListener('keydown', event => {
@@ -1085,7 +1115,102 @@
         if (viewer) keepWindowOnScreen(viewer.win);
     });
 
+    //////////////////////////////
+    // Taskbar buttons          //
+    //////////////////////////////
+    // Every open window gets a button on the taskbar, like XP: its icon and
+    // title, pressed in for the window in front. Clicking a button brings its
+    // window to the front, minimizes it if it's already in front, or brings it
+    // back if it was minimized.
+    // A minimized window is hidden with data-minimized="1", which keeps its
+    // button. Closing a window (hidden without that mark, or removed) drops it.
+    // The buttons follow the windows by watching them, so nothing that opens
+    // or closes a window has to know about the taskbar.
+    // A window can name itself with data-task-title / data-task-icon;
+    // otherwise its title bar is used.
+    function allWindows() {
+        return Array.from(document.querySelectorAll('#main-content .xp-window'));
+    }
+
+    function frontWindow() {
+        return allWindows().filter(win => !win.hidden)
+            .reduce((a, b) => (!a || Number(b.style.zIndex) > Number(a.style.zIndex) ? b : a), null);
+    }
+
+    function taskInfo(win) {
+        const title = win.querySelector('.xp-title-text');
+        const icon = win.querySelector('.xp-title-icon');
+        return {
+            title: win.dataset.taskTitle || (title && title.textContent.trim()) || 'Window',
+            icon: win.dataset.taskIcon || (icon && icon.getAttribute('src')) || ''
+        };
+    }
+
+    function renderTasks() {
+        const bar = document.querySelector('.taskbar-tasks');
+        if (!bar) return;
+        const open = allWindows().filter(win => !win.hidden || win.dataset.minimized === '1');
+        // Buttons stay in the order their windows were opened
+        open.forEach(win => {
+            if (!win.dataset.taskOrder) {
+                bar.dataset.count = String((Number(bar.dataset.count) || 0) + 1);
+                win.dataset.taskOrder = bar.dataset.count;
+            }
+        });
+        open.sort((a, b) => Number(a.dataset.taskOrder) - Number(b.dataset.taskOrder));
+        const front = frontWindow();
+        bar.replaceChildren(...open.map(win => {
+            const info = taskInfo(win);
+            const button = document.createElement('button');
+            button.className = 'task-button' + (win === front ? ' active' : '');
+            button.title = info.title;
+            if (info.icon) {
+                const img = document.createElement('img');
+                img.src = info.icon;
+                img.alt = '';
+                button.appendChild(img);
+            }
+            const label = document.createElement('span');
+            label.textContent = info.title;
+            button.appendChild(label);
+            button.addEventListener('click', () => {
+                if (win.dataset.minimized === '1') {
+                    delete win.dataset.minimized;
+                    win.hidden = false;
+                    bringToFront(win);
+                } else if (win === frontWindow()) {
+                    win.dataset.minimized = '1';
+                    win.hidden = true;
+                } else {
+                    bringToFront(win);
+                }
+                renderTasks();
+            });
+            return button;
+        }));
+    }
+
+    // Redraw when a window opens, closes, is removed, or changes its title.
+    // Changes inside the taskbar itself (the clock, these buttons) don't count.
+    let tasksQueued = false;
+    new MutationObserver(mutations => {
+        mutations.forEach(m => {
+            // A window shown again by any means is no longer minimized
+            if (m.type === 'attributes' && !m.target.hidden && m.target.dataset) delete m.target.dataset.minimized;
+        });
+        const inTaskbar = m => {
+            const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+            return el && el.closest('.taskbar');
+        };
+        if (tasksQueued || mutations.every(inTaskbar)) return;
+        tasksQueued = true;
+        setTimeout(() => { tasksQueued = false; renderTasks(); }, 0);
+    }).observe(document.getElementById('main-content'), {
+        subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden']
+    });
+
     layout();
     renderBin();
+    renderTasks();
     container.classList.add('free-layout');
 })();

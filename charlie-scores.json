@@ -1,7 +1,18 @@
 {
   "name": "Charlie",
-  "updated": null,
-  "played": 0,
-  "solved": 0,
-  "games": []
+  "updated": "2026-11-27T00:03:05.707Z",
+  "played": 4,
+  "solved": 2,
+  "games": [
+    {
+      "date": "2026-11-26T01:30:02.283Z",
+      "seconds": 1164,
+      "mistakes": 0
+    },
+    {
+      "date": "2026-11-22T16:38:33.824Z",
+      "seconds": 1566,
+      "mistakes": 2
+    }
+  ]
 }

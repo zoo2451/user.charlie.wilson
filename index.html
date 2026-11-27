@@ -4,9 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>user.charlie.wilson</title>
-  <link rel="icon" href="images/internet.png" type="image/png">
+  <script>
+    // Phones get the phone version (phone.html), unless they picked
+    // "Desktop site" in its Settings this session.
+    (function() {
+      try {
+        var small = Math.min(screen.width, screen.height) < 600;
+        var touch = window.matchMedia('(pointer: coarse)').matches;
+        if (small && touch && sessionStorage.getItem('preferDesktop') !== '1') location.replace('phone.html');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="images/userpic_icon.png" type="image/png">
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="desktop.css" />
+  <link rel="stylesheet" href="stylemediaplayer.css" />
 </head>
 <body>
   <div id="bsod-screen">
@@ -36,15 +48,15 @@
         <span>My documents</span>
       </a>
       <a href="music.html" class="my-music" data-icon-id="my-music">
-        <img src="images/folder_tape.png" alt="music">
-        <span>My music</span>
+        <img src="images/discplayer_48.png" alt="Media Player">
+        <span>CD Player</span>
       </a>
       <a href="chromegame.html" class="chromegame" data-icon-id="chromegame" data-app="sudoku">
-        <img src="images/sudoku.png" alt="Sudoku">
+        <img src="images/sudoku_xp.png" alt="Sudoku">
         <span>Sudoku</span>
       </a>
       <a href="travels.html" class="my-travels" data-icon-id="my-travels" data-app="travels">
-        <img src="images/internet.png" alt="My travels">
+        <img src="images/internet_48.png" alt="My travels">
         <span>My travels</span>
       </a>
       <a href="#" class="contact-form" data-icon-id="contact-form">
@@ -152,6 +164,9 @@ mattcwilson132@gmail.com
       <div class="xp-status-bar" id="mail-status">Ready</div>
     </div>
 
+    <!-- My music: Windows Media Player window, built by music_script.js -->
+    <div class="xp-window wmp-skin" id="music-window" data-task-title="Windows Media Player" data-task-icon="images/discplayer_48.png" hidden></div>
+
     <!-- Recycle Bin window -->
     <div class="xp-window" id="recycle-window" hidden>
       <div class="xp-title-bar" id="recycle-title-bar">
@@ -179,6 +194,8 @@ mattcwilson132@gmail.com
         <img src="images/windows_logo.png" alt="Start">
         <div class="start-text">start</div>
       </a>
+      <!-- One button per open window, filled in by desktop.js -->
+      <div class="taskbar-tasks" aria-label="Open windows"></div>
       <a class="taskbar-button">
         <img src="images/Screenshot 2025-06-04 174226.png" alt="Film" style="height:16px; vertical-align:middle; margin-right:6px;">
       </a>
@@ -195,6 +212,8 @@ mattcwilson132@gmail.com
   <script src="clock.js"></script>
   <script src="basic.js"></script>
   <script src="script.js"></script>
+  <script src="music_data.js"></script>
+  <script src="music_script.js"></script>
   <script src="desktop.js"></script>
 </body>
 </html>

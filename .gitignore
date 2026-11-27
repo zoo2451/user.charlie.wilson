@@ -13,3 +13,10 @@ images/screening/
 
 # World cities database used by addplaces.js (downloaded, big)
 .geonames/
+
+# Spotify login used by addmusic.py - never commit this
+.spotify_token.json
+
+# Music MP3s live on ImageKit (addmusic.py uploads them), not in git
+music/add/
+music/*/mp3/
