@@ -104,6 +104,76 @@ html, body {
 /* Clock */
 .big-time { font-size: 24px; line-height: 48px; text-align: center; margin-top: 28px; }
 
+/* Camera (Photos) */
+.camera-video { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* While it's on, the whole LCD is a little colour screen: the picture edge to
+   edge with the camera's writing over it */
+.digicam {
+  position: absolute;
+  left: -10px; top: -9px;
+  width: 248px; height: 191px;
+  overflow: hidden;
+  background: #000;
+}
+.digicam canvas, .digicam img { display: block; width: 100%; height: 100%; }
+.digicam canvas { image-rendering: pixelated; }
+.digicam img { object-fit: contain; }
+.digicam img.loading { animation: load 0.9s steps(12) both; }
+@keyframes load { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.osd {
+  position: absolute;
+  left: 12px; right: 12px;
+  display: flex;
+  justify-content: space-between;
+  color: #fff;
+  text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000;
+}
+.osd-top { top: 5px; }
+.osd-bottom { bottom: 7px; }
+.battery {
+  display: inline-block;
+  width: 15px; height: 8px;
+  margin-left: 8px;
+  border: 1px solid #fff;
+  outline: 1px solid #000;
+  background: linear-gradient(90deg, #fff 70%, #000 70%);
+}
+/* Focus brackets: white, then green when it locks on */
+.focus { position: absolute; left: 50%; top: 50%; width: 72px; height: 52px; margin: -26px 0 0 -36px; color: #fff; }
+.focus.locked { color: #3dff4e; }
+.focus i { position: absolute; width: 12px; height: 12px; border: 0 solid currentColor; filter: drop-shadow(0 0 1px #000); }
+.focus i:nth-child(1) { left: 0; top: 0; border-width: 2px 0 0 2px; }
+.focus i:nth-child(2) { right: 0; top: 0; border-width: 2px 2px 0 0; }
+.focus i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 2px 2px; }
+.focus i:nth-child(4) { right: 0; bottom: 0; border-width: 0 2px 2px 0; }
+
+/* The full-size photo, over the phone */
+.print-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  background: rgba(0, 0, 0, 0.9);
+}
+.print { display: block; max-width: 100vw; max-height: 78vh; -webkit-user-select: auto; user-select: auto; }
+.print-buttons { display: flex; gap: 12px; }
+.print-buttons > * {
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  padding: 6px 18px 10px;
+  background: rgb(128, 156, 98);
+  color: #16150f;
+  font: 10px/24px 'Pixeled', monospace;
+  cursor: pointer;
+}
+.print-buttons > *:active { background: rgb(86, 97, 81); }
+@media (prefers-reduced-motion: reduce) { .digicam img.loading { animation: none; } }
+
 /* Wrapping text pages */
 .para { white-space: normal; line-height: 16px; }
 

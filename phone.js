@@ -396,7 +396,7 @@
     let mainIdx = 0;
     const MAIN = [
         { label: 'Messages', icon: 'messages', action: () => open(messagesMenu) },
-        { label: 'Photos', icon: 'photos', action: () => visit('My photos', 'film.html') },
+        { label: 'Photos', icon: 'photos', action: () => open(cameraScreen) },
         { label: 'Documents', icon: 'documents', action: () => open(documentsMenu) },
         { label: 'Music', icon: 'music', action: openMusic },
         { label: 'Travels', icon: 'travels', action: () => open(travelsMenu) },
@@ -581,6 +581,301 @@
         if (!PLAYLISTS.length) notice(['No music', 'yet']);
         else open(PLAYLISTS.length > 1 ? playlistMenu : songList(PLAYLISTS[0]));
     }
+
+    //////////////////////////
+    // Camera (Photos)      //
+    //////////////////////////
+    // A working camera: the LCD is the viewfinder, the big key takes the
+    // picture like a 2005 digital camera would, and the photos stay in the
+    // camera to look through, save or delete. They never leave the visitor's device. The look of the pictures is in phone_camera.js.
+    // Browsers only allow the live camera on https (or localhost). Without it,
+    // tapping the screen uses the phone's own camera app instead.
+    const video = document.createElement('video');
+    video.className = 'camera-video';
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    document.body.appendChild(video);
+
+    const filePick = document.createElement('input');
+    filePick.type = 'file';
+    filePick.accept = 'image/*';
+    filePick.setAttribute('capture', 'environment');
+
+    const VIEW_MS = 70;       // viewfinder refresh: a bit slow, like the real thing
+    const FOCUS_MS = 420;     // beep-beep, then the picture
+    let camState = 'off';     // off, starting, live, or error
+    let camError = [];
+    let camStream = null;
+    let camTry = 0;           // goes up on every start/stop, so late answers are ignored
+    let camTimer = null;
+    let camFacing = 'environment';
+    let camMirror = false;
+    let focusTimer = null;    // set between pressing the key and the picture
+    let print = null;         // the full-size photo on show
+
+    function stopCamera() {
+        camTry++;
+        clearInterval(camTimer);
+        clearTimeout(focusTimer);
+        focusTimer = null;
+        if (camStream) camStream.getTracks().forEach(track => track.stop());
+        camStream = null;
+        video.srcObject = null;
+        camState = 'off';
+    }
+    async function startCamera() {
+        stopCamera();
+        const attempt = camTry;
+        const fail = lines => {
+            stopCamera();
+            camState = 'error';
+            camError = lines;
+            if (cur === cameraScreen) render();
+        };
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail(['No live camera']);
+        camState = 'starting';
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            });
+            if (attempt !== camTry) { stream.getTracks().forEach(track => track.stop()); return; }
+            camStream = stream;
+            const track = stream.getVideoTracks()[0];
+            track.addEventListener('ended', () => { if (attempt === camTry) fail(['Camera stopped']); });
+            camMirror = (track.getSettings().facingMode || camFacing) === 'user';
+            video.srcObject = stream;
+            await video.play();
+            if (attempt !== camTry) return;
+            camState = 'live';
+            camTimer = setInterval(drawViewfinder, VIEW_MS);
+            if (cur === cameraScreen) render();
+        } catch (e) {
+            if (attempt !== camTry) return;
+            fail(e.name === 'NotAllowedError' ? ['Camera is', 'not allowed']
+                : e.name === 'NotFoundError' ? ['No camera found'] : ['Camera is busy']);
+        }
+    }
+    function drawViewfinder() {
+        const canvas = document.getElementById('viewfinder');
+        if (canvas && video.videoWidth) DigiCamera.viewfinder(canvas, video, camMirror);
+    }
+
+    // The memory card: photos stay in the camera (in this browser's IndexedDB) until
+    // they're deleted, so they're still there on the next visit. If the browser
+    // won't store them they last until the page is closed.
+    const ROLL_SIZE = 24;
+    const roll = [];          // oldest first: { id, blob, time, url }
+    const rollDb = new Promise(resolve => {
+        try {
+            const req = indexedDB.open('phoneCamera', 1);
+            req.onupgradeneeded = () => req.result.createObjectStore('photos', { keyPath: 'id', autoIncrement: true });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+    });
+    // Run one request on the stored photos; gives undefined if it can't
+    const rollStore = async (mode, work) => {
+        const db = await rollDb;
+        if (!db) return undefined;
+        return new Promise(resolve => {
+            try {
+                const tx = db.transaction('photos', mode);
+                const req = work(tx.objectStore('photos'));
+                tx.oncomplete = () => resolve(req.result);
+                tx.onerror = tx.onabort = () => resolve(undefined);
+            } catch (e) { resolve(undefined); }
+        });
+    };
+    const rollReady = rollStore('readonly', photos => photos.getAll()).then(saved => {
+        if (saved) roll.push(...saved);
+        if (cur === cameraScreen) render();
+    });
+    const photoUrl = photo => photo.url || (photo.url = URL.createObjectURL(photo.blob));
+
+    async function takePhoto(source) {
+        if (roll.length >= ROLL_SIZE) { notice(['Card is full', 'Delete a photo']); return; }
+        tone(2600, 14);
+        tone(160, 45, 70);
+        const blob = await DigiCamera.shoot(source);
+        if (!blob) return;
+        await rollReady;
+        const photo = { blob, time: Date.now() };
+        const id = await rollStore('readwrite', photos => photos.add(photo));
+        if (id !== undefined) photo.id = id;
+        roll.push(photo);
+        if (cur === cameraScreen) open(photoScreen(roll.length - 1, true));
+    }
+    function focusAndShoot() {
+        tone(2093, 45);
+        tone(2093, 45, 100);
+        focusTimer = setTimeout(() => {
+            focusTimer = null;
+            if (cur !== cameraScreen || camState !== 'live') return;
+            render();
+            takePhoto(video);
+        }, FOCUS_MS);
+        render();
+    }
+    function deletePhoto(photo) {
+        roll.splice(roll.indexOf(photo), 1);
+        if (photo.url) URL.revokeObjectURL(photo.url);
+        if (photo.id !== undefined) rollStore('readwrite', photos => photos.delete(photo.id));
+    }
+
+    // Named the way cameras did: DSC_0012
+    const photoName = photo => 'DSC_' + String(photo.id || roll.indexOf(photo) + 1).padStart(4, '0');
+    // iPhones put downloads in Files; their share sheet can save to Photos
+    const APPLE = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    function savePhoto(photo) {
+        const file = new File([photo.blob], photoName(photo) + '.jpg', { type: 'image/jpeg' });
+        if (APPLE && navigator.canShare && navigator.canShare({ files: [file] })) {
+            // The share sheet has to come straight from a tap, and the phone's
+            // keys are late: if it's refused, show the big photo and its Save button
+            navigator.share({ files: [file] }).catch(e => {
+                if (e.name === 'NotAllowedError' && !print) showPrint(photo);
+            });
+            return;
+        }
+        const a = document.createElement('a');
+        a.href = photoUrl(photo);
+        a.download = photoName(photo) + '.jpg';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    // The photo at full size (tap it on the phone's screen)
+    function showPrint(photo) {
+        closePrint();
+        print = document.createElement('div');
+        print.className = 'print-view';
+        print.innerHTML = '<img class="print" src="' + photoUrl(photo) + '" alt="Your photo">' +
+            '<div class="print-buttons"><button type="button">Save</button><button type="button">Close</button></div>';
+        const [save, close] = print.querySelectorAll('button');
+        save.addEventListener('click', () => savePhoto(photo));
+        close.addEventListener('click', closePrint);
+        document.body.appendChild(print);
+    }
+    function closePrint() {
+        if (print) print.remove();
+        print = null;
+    }
+
+    // Looking through the photos in the camera. fresh: just taken, so it
+    // loads down the screen, slowly, off the card.
+    function photoScreen(idx, fresh) {
+        return {
+            keepLit: true,
+            html() {
+                if (!roll.length) {
+                    return '<div style="height:44px"></div><div class="row center">No photos</div><div class="softkey">Back</div>';
+                }
+                idx = Math.min(idx, roll.length - 1);
+                const out = '<div class="digicam"><img' + (fresh ? ' class="loading"' : '') +
+                    ' src="' + photoUrl(roll[idx]) + '" alt="Your photo">' +
+                    '<div class="osd osd-top"><span>' + photoName(roll[idx]) + '</span>' +
+                    '<span>' + (idx + 1) + '/' + roll.length + '</span></div>' +
+                    '<div class="osd osd-bottom"><span>C:Back</span><span>Save</span><span>#:Del</span></div></div>';
+                fresh = false;
+                return out;
+            },
+            enter() { light(true); },
+            resume() { light(true); },
+            leave() { closePrint(); light(); },
+            pause() { closePrint(); },
+            tap() { if (roll.length) showPrint(roll[idx]); },
+            key(k) {
+                if (print) {
+                    if (k === 'select') savePhoto(roll[idx]);
+                    else if (k === 'c') closePrint();
+                    return true;
+                }
+                if (!roll.length) {
+                    if (k === 'select') back();
+                    return k !== 'c' && k !== 'c:hold';
+                }
+                if (k === 'select') savePhoto(roll[idx]);
+                else if (k === 'up') { idx = (idx - 1 + roll.length) % roll.length; render(); }
+                else if (k === 'down') { idx = (idx + 1) % roll.length; render(); }
+                else if (k === '#') open(confirmDelete(roll[idx]));
+                else return false;
+                return true;
+            }
+        };
+    }
+    const confirmDelete = photo => ({
+        keepLit: true,
+        html: () => '<div style="height:40px"></div><div class="row center">Delete photo?</div>' +
+            '<div class="row center">C: keep it</div><div class="softkey">Delete</div>',
+        key(k) {
+            if (k !== 'select') return false;
+            deletePhoto(photo);
+            back();
+            return true;
+        }
+    });
+
+    filePick.addEventListener('change', () => {
+        const file = filePick.files[0];
+        filePick.value = '';
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { if (cur === cameraScreen) takePhoto(img); URL.revokeObjectURL(url); };
+        img.onerror = () => { URL.revokeObjectURL(url); if (cur === cameraScreen) notice(['Can\'t open', 'that photo']); };
+        img.src = url;
+    });
+
+    const cameraScreen = {
+        keepLit: true,
+        html() {
+            if (camState === 'error') {
+                return '<div style="height:24px"></div>' +
+                    camError.map(l => '<div class="row center">' + esc(l) + '</div>').join('') +
+                    '<div class="row center" style="margin-top:12px">Tap the screen to</div>' +
+                    '<div class="row center">use your own camera</div>' +
+                    (roll.length ? '<div class="row center">#: photos</div>' : '') +
+                    '<div class="softkey">Try again</div>';
+            }
+            if (camState !== 'live') {
+                return '<div style="height:40px"></div><div class="row center">Opening camera</div>' +
+                    '<div class="row center">Please allow it</div>';
+            }
+            return '<div class="digicam"><canvas id="viewfinder" width="140" height="107"></canvas>' +
+                '<div class="osd osd-top"><span>AUTO</span><span>' + (ROLL_SIZE - roll.length) +
+                '<i class="battery"></i></span></div>' +
+                '<div class="focus' + (focusTimer ? ' locked' : '') + '"><i></i><i></i><i></i><i></i></div>' +
+                '<div class="osd osd-bottom"><span>Up:Flip</span><span>Snap</span><span>#:Pics</span></div></div>';
+        },
+        after() { if (camState === 'live') drawViewfinder(); },
+        enter() { light(true); startCamera(); },
+        leave() { stopCamera(); light(); },
+        pause() { stopCamera(); },
+        resume() { light(true); startCamera(); },
+        tap() { if (camState === 'error') filePick.click(); },
+        key(k) {
+            if (focusTimer && k !== 'c' && k !== 'c:hold') return true; // busy
+            if (k === 'select' || k === '5') {
+                if (camState === 'live') focusAndShoot();
+                else if (camState === 'error') { startCamera(); render(); }
+            } else if (k === 'up' && camState === 'live') {
+                camFacing = camFacing === 'user' ? 'environment' : 'user';
+                startCamera();
+                render();
+            } else if (k === '#') open(photoScreen(roll.length - 1));
+            else return false;
+            return true;
+        }
+    };
+    // Let go of the camera while the page is in the background
+    document.addEventListener('visibilitychange', () => {
+        if (cur !== cameraScreen) return;
+        if (document.hidden) { if (camState !== 'error') stopCamera(); }
+        else if (camState === 'off') { startCamera(); render(); }
+    });
 
     //////////////////////////
     // Clock                //
@@ -966,7 +1261,7 @@
         html: () =>
             '<div class="row center">Heads up!</div>' +
             '<div class="para center" style="margin-top:8px">Most of this site only works on a computer. ' +
-            'Photos and the rest open the computer pages.</div>' +
+            'Library, Sudoku and the map open the computer pages.</div>' +
             '<div class="softkey">OK</div>',
         key(k) {
             if (!k.endsWith(':hold')) replace(idleScreen);
