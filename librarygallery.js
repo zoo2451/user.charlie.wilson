@@ -79,7 +79,14 @@ const booklist = {
         "Lonesome Dove - Larry McMurtry",
         "I Thought It Was Just Me (but it isn't) - Brené Brown",
         "Frankenstein - Mary Shelley",
-
+        "Ivanhoe - Sir Walter Scott",
+        "Crime and Punishment - Fyodor Dostoevsky",
+        "Heart of Darkness - Joseph Conrad",
+        "Lord Jim - Joseph Conrad",
+        "Beowulf - Anonymous",
+        "Scythe - Neal Shusterman",
+        "A Tale of Two Cities - Charles Dickens",
+        "The Red Badge of Courage - Stephen Crane",
     ],
     "2026": [
         "The Count of Monte Cristo - Alexandre Dumas",
